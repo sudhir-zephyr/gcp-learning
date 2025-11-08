@@ -1,0 +1,102 @@
+1. Enable Billing and Create Your First Project
+	• Go to Google Cloud Console → Billing → Link a billing account
+	• Create a bootstrap project, e.g. tf-bootstrap-project
+(this project is used only for Terraform’s backend storage + service account)
+
+
+
+gcloud auth login
+gcloud auth list
+gcloud beta billing accounts list
+Copy the ACCOUNT_ID, then: 0160CA-38E74D-01A40C
+Get the PROJECT_ID by running gcloud projects list
+PROJECT_ID=tf-bootstrap-project-475706
+
+gcloud beta billing projects link $PROJECT_ID --billing-account=0160CA-38E74D-01A40C
+gcloud config set project $PROJECT_ID
+
+
+SA_NAME=terraform-landingzone
+
+gcloud iam service-accounts create $SA_NAME \
+  --display-name="Terraform Landing Zone Admin" \
+  --project=$PROJECT_ID
+
+STEP1 Setup free cloud identity - follow If you're not a Google Workspace customer
+https://cloud.google.com/identity/docs/set-up-cloud-identity-admin
+
+STEP 2 — Verify Your Organization Node
+gcloud auth login admin@mygcpstudy.dev
+gcloud organizations list
+
+STEP 3 — Create a Billing Account
+STEP 4 — Create a “Bootstrap Project” for Terraform
+ORG_ID=729552138287
+PROJECT_ID=tf-bootstrap-project
+BILLING_ACCOUNT=01EF35-D18FEB-D8904D
+gcloud projects create $PROJECT_ID --organization=$ORG_ID
+gcloud beta billing projects link $PROJECT_ID --billing-account=$BILLING_ACCOUNT
+
+Enable required APIs:
+gcloud services enable cloudresourcemanager.googleapis.com \
+  iam.googleapis.com storage.googleapis.com orgpolicy.googleapis.com \
+  serviceusage.googleapis.com compute.googleapis.com \
+  --project=$PROJECT_ID
+
+STEP 4 — Create Terraform Service Account
+SA_NAME=terraform-landingzone
+gcloud iam service-accounts create $SA_NAME \
+  --display-name="Terraform Landing Zone Admin" \
+  --project=$PROJECT_ID
+
+Grant it the right permissions at the organization level:
+SA_EMAIL=${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com
+
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/resourcemanager.organizationAdmin"
+
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/orgpolicy.policyAdmin"
+
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/billing.user"
+
+STEP 5 — Create Terraform Backend (GCS Bucket)
+BUCKET_NAME=tfstate-landingzone-$(date +%s)
+gsutil mb -p $PROJECT_ID -l australia-southeast1 gs://$BUCKET_NAME/
+gsutil versioning set on gs://$BUCKET_NAME/
+
+STEP6: Run terraform init and plan
+
+Additional permissions & other items
+SA_EMAIL=terraform-landingzone@tf-bootstrapp-project.iam.gserviceaccount.com
+ORG_ID=729552138287
+
+# Grant folder creation permission
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/resourcemanager.folderCreator"
+
+# (Optional but recommended for landing zones)
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/resourcemanager.folderAdmin"
+
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/resourcemanager.projectCreator"
+
+# Optional but useful for managing projects later:
+gcloud organizations add-iam-policy-binding $ORG_ID \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/billing.user"
+
+gcloud services enable cloudbilling.googleapis.com --project=tf-bootstrapp-project
+
+STEP7:
+terraform init
+terraform plan -var="org_id=729552138287" -var="billing_account=01EF35-D18FEB-D8904D"
+terraform apply -var="org_id=729552138287" -var="billing_account=01EF35-D18FEB-D8904D"
